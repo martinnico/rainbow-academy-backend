@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -26,6 +27,11 @@ public class UserSec {
     private String username;
 
     private String fullName;
+    @Column(length = 20)
+    private String dni;
+    private LocalDateTime lastLoginAt;
+    private LocalDateTime lastReminderSentAt;
+    private boolean emailVerified = true;
     private String password;
     private boolean graduated = false;
     private boolean enabled = true;

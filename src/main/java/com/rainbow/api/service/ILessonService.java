@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface ILessonService {
     List<LessonResponseDTO> findAll();
+    List<LessonResponseDTO> findByCourseId(Long courseId);
     LessonResponseDTO findById(Long id);
     LessonResponseDTO create(LessonRequestDTO requestDTO);
     LessonResponseDTO update(Long id, LessonRequestDTO requestDTO);

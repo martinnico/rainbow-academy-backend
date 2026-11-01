@@ -6,6 +6,7 @@ import com.rainbow.api.service.IEbookPurchaseService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +20,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/ebook-purchases")
+@PreAuthorize("hasAnyRole('TEACHER', 'STUDENT')")
 public class EbookPurchaseController {
 
     private final IEbookPurchaseService ebookPurchaseService;
@@ -30,6 +32,11 @@ public class EbookPurchaseController {
     @GetMapping
     public ResponseEntity<List<EbookPurchaseResponseDTO>> getAll() {
         return ResponseEntity.ok(ebookPurchaseService.findAll());
+    }
+
+    @GetMapping("/student/{studentId}")
+    public ResponseEntity<List<EbookPurchaseResponseDTO>> getByStudentId(@PathVariable Long studentId) {
+        return ResponseEntity.ok(ebookPurchaseService.findByStudentId(studentId));
     }
 
     @GetMapping("/{id}")

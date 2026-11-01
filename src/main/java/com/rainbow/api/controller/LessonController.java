@@ -64,6 +64,12 @@ public class LessonController {
         return ResponseEntity.ok(lessonService.findById(id));
     }
 
+    @GetMapping("/course/{courseId}")
+    @PreAuthorize("hasAnyRole('TEACHER', 'STUDENT')")
+    public ResponseEntity<List<LessonResponseDTO>> getByCourseId(@PathVariable Long courseId) {
+        return ResponseEntity.ok(lessonService.findByCourseId(courseId));
+    }
+
     @GetMapping("/{lessonId}/activity")
     @PreAuthorize("hasAnyRole('TEACHER', 'STUDENT')")
     public ResponseEntity<ActivityResponseDTO> getActivityByLessonId(@PathVariable Long lessonId) {

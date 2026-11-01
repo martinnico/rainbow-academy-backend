@@ -54,13 +54,11 @@ public class CourseController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('TEACHER', 'STUDENT')")
     public ResponseEntity<List<CourseResponseDTO>> getAll() {
         return ResponseEntity.ok(courseService.findAll());
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('TEACHER', 'STUDENT')")
     public ResponseEntity<CourseResponseDTO> getById(@PathVariable Long id) {
         return ResponseEntity.ok(courseService.findById(id));
     }

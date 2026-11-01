@@ -5,6 +5,7 @@ import com.rainbow.api.entity.Role;
 import com.rainbow.api.entity.UserSec;
 import com.rainbow.api.exception.ResourceNotFoundException;
 import com.rainbow.api.repository.IUserRepository;
+import com.rainbow.api.service.IEmailService;
 import com.rainbow.api.service.IRoleService;
 import com.rainbow.api.service.IUserService;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashSet;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -22,11 +24,18 @@ public class UserController {
     private final IUserService userService;
     private final IRoleService roleService;
     private final IUserRepository userRepository;
+    private final IEmailService emailService;
 
-    public UserController(IUserService userService, IRoleService roleService, IUserRepository userRepository) {
+    public UserController(
+            IUserService userService,
+            IRoleService roleService,
+            IUserRepository userRepository,
+            IEmailService emailService
+    ) {
         this.roleService = roleService;
         this.userService = userService;
         this.userRepository = userRepository;
+        this.emailService = emailService;
     }
 
     @GetMapping()
@@ -91,9 +100,38 @@ public class UserController {
         UserSec user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con id: " + id));
 
+        boolean shouldSendCertificate = !user.isGraduated() && graduated;
         user.setGraduated(graduated);
         UserSec updatedUser = userRepository.save(user);
+        if (shouldSendCertificate) {
+            emailService.sendGraduationCertificateEmail(updatedUser);
+        }
         return ResponseEntity.ok(toProfile(updatedUser));
+    }
+
+    @PostMapping("/{id}/send-reminder")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ResponseEntity<UserProfileResponseDTO> sendReminder(@PathVariable Long id) {
+        UserSec user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con id: " + id));
+
+        emailService.sendInactivityReminderEmail(user);
+        user.setLastReminderSentAt(LocalDateTime.now());
+        UserSec updatedUser = userRepository.save(user);
+        return ResponseEntity.ok(toProfile(updatedUser));
+    }
+
+    @PostMapping("/{id}/send-certificate")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ResponseEntity<UserProfileResponseDTO> sendCertificate(@PathVariable Long id) {
+        UserSec user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con id: " + id));
+        if (!user.isGraduated()) {
+            throw new IllegalArgumentException("El alumno todavía no está graduado");
+        }
+
+        emailService.sendGraduationCertificateEmail(user);
+        return ResponseEntity.ok(toProfile(user));
     }
 
     private UserProfileResponseDTO toProfile(UserSec user) {
@@ -104,8 +142,12 @@ public class UserController {
         return new UserProfileResponseDTO(
                 user.getId(),
                 user.getUsername(),
+                user.getUsername(),
                 user.getFullName(),
+                user.getDni(),
                 user.isGraduated(),
+                user.isEmailVerified(),
+                user.getLastLoginAt(),
                 roles
         );
     }

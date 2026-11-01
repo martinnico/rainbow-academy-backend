@@ -21,25 +21,36 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 @Service
+@Transactional(readOnly = true)
 public class UserDetailsServiceImp implements UserDetailsService {
 
     private final IUserRepository userRepository;
     private final IRoleRepository roleRepository;
     private final JwtUtils jwtUtils;
     private final PasswordEncoder passwordEncoder;
+    private final IEmailService emailService;
 
-    public UserDetailsServiceImp(IUserRepository userRepository, IRoleRepository roleRepository, JwtUtils jwtUtils, PasswordEncoder passwordEncoder) {
+    public UserDetailsServiceImp(
+            IUserRepository userRepository,
+            IRoleRepository roleRepository,
+            JwtUtils jwtUtils,
+            PasswordEncoder passwordEncoder,
+            IEmailService emailService
+    ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.jwtUtils = jwtUtils;
         this.passwordEncoder = passwordEncoder;
+        this.emailService = emailService;
     }
 
     @Override
@@ -70,22 +81,33 @@ public class UserDetailsServiceImp implements UserDetailsService {
                 authorityList);
     }
 
+    @Transactional
     public AuthResponseDTO loginUser(@Valid AuthLoginRequestDTO authLoginRequest) {
         String username = authLoginRequest.username();
         String password = authLoginRequest.password();
 
         Authentication authentication = this.authenticate(username, password);
+        UserSec user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con email: " + username));
+        user.setLastLoginAt(LocalDateTime.now());
+        userRepository.save(user);
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
         String accessToken = jwtUtils.createToken(authentication);
         return new AuthResponseDTO(username, "Login exitoso", accessToken, true);
     }
 
+    @Transactional
     public AuthResponseDTO registerUser(@Valid AuthRegisterRequestDTO authRegisterRequest) {
         String username = authRegisterRequest.username();
 
         if (userRepository.findByUsername(username).isPresent()) {
             throw new IllegalArgumentException("El email ya está registrado");
+        }
+
+        String cleanedDni = authRegisterRequest.dni().replaceAll("[^0-9]", "");
+        if (cleanedDni.length() < 7 || cleanedDni.length() > 15) {
+            throw new IllegalArgumentException("El DNI debe tener entre 7 y 15 dígitos");
         }
 
         Role studentRole = roleRepository.findByRole("STUDENT")
@@ -94,6 +116,9 @@ public class UserDetailsServiceImp implements UserDetailsService {
         UserSec newUser = UserSec.builder()
                 .username(username)
                 .fullName(authRegisterRequest.fullName())
+                .dni(cleanedDni)
+                .lastLoginAt(LocalDateTime.now())
+                .emailVerified(true)
                 .password(passwordEncoder.encode(authRegisterRequest.password()))
                 .graduated(false)
                 .enabled(true)
@@ -103,7 +128,8 @@ public class UserDetailsServiceImp implements UserDetailsService {
                 .rolesList(new HashSet<>(Set.of(studentRole)))
                 .build();
 
-        userRepository.save(newUser);
+        UserSec savedUser = userRepository.save(newUser);
+        emailService.sendWelcomeConfirmationEmail(savedUser);
 
         Authentication authentication = new UsernamePasswordAuthenticationToken(
                 username,
@@ -125,7 +151,7 @@ public class UserDetailsServiceImp implements UserDetailsService {
         return new UsernamePasswordAuthenticationToken(username, userDetails.getPassword(), userDetails.getAuthorities());
     }
 
-    private List<SimpleGrantedAuthority> getAuthorities(UserSec userSec) {
+    public List<SimpleGrantedAuthority> getAuthorities(UserSec userSec) {
         List<SimpleGrantedAuthority> authorities = new ArrayList<>();
         userSec.getRolesList().forEach(role -> authorities.add(new SimpleGrantedAuthority("ROLE_".concat(role.getRole()))));
         userSec.getRolesList().stream()

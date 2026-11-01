@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface ISubscriptionService {
     List<SubscriptionResponseDTO> findAll();
+    List<SubscriptionResponseDTO> findByStudentId(Long studentId);
     SubscriptionResponseDTO findById(Long id);
     SubscriptionResponseDTO create(SubscriptionRequestDTO requestDTO);
     SubscriptionResponseDTO update(Long id, SubscriptionRequestDTO requestDTO);

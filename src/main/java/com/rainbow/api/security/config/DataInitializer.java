@@ -38,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -102,131 +103,198 @@ public class DataInitializer implements CommandLineRunner {
         Role teacherRole = getOrCreateRole("TEACHER", Set.of(read, create, update, delete));
         Role studentRole = getOrCreateRole("STUDENT", Set.of(read));
 
-        getOrCreateUser("profesora@rainbow.com", "Admin1234!", "Profesora Rainbow", teacherRole);
-        getOrCreateUser("alumno@rainbow.com", "Alumno1234!", "Alumno Demo", studentRole);
+        getOrCreateUser("profesora@rainbow.com", "Admin1234!", "Profesora Rainbow", "30111222", teacherRole);
+        getOrCreateUser("alumno@rainbow.com", "Alumno1234!", "Alumno Demo", "40123456", studentRole);
 
-        if (courseRepository.count() == 0) {
-            seedAcademicDemoData();
-        }
+        ensureSeedCourses();
+        ensureSeedEbooks();
+        ensureStudentBeginnerEnrollment();
 
         log.info("DataInitializer: datos iniciales verificados/creados correctamente.");
     }
 
-    private void seedAcademicDemoData() {
-        Course beginner = courseRepository.save(Course.builder()
-                .title("Inglés Principiante")
-                .description("Curso base para empezar a hablar inglés con confianza.")
-                .level(CourseLevel.BEGINNER)
-                .monthlyPrice(BigDecimal.valueOf(15000))
-                .active(true)
-                .build());
+    private void ensureSeedCourses() {
+        Course beginner = ensureCourseForLevel(
+                CourseLevel.BEGINNER,
+                "Inglés Principiante",
+                BigDecimal.valueOf(15000),
+                "Curso base para empezar a hablar inglés con confianza.",
+                List.of("HELLO", "BOOK", "TEACHER", "SCHOOL", "FRIEND")
+        );
+        Course intermediate = ensureCourseForLevel(
+                CourseLevel.INTERMEDIATE,
+                "Inglés Intermedio",
+                BigDecimal.valueOf(20000),
+                "Curso para mejorar fluidez y uso práctico del idioma.",
+                List.of("TRAVEL", "MEETING", "PLAN", "STUDY", "DISCUSS")
+        );
+        Course advanced = ensureCourseForLevel(
+                CourseLevel.ADVANCED,
+                "Inglés Avanzado",
+                BigDecimal.valueOf(25000),
+                "Curso avanzado para precisión, speaking y escenarios reales.",
+                List.of("NEGOTIATE", "PERSUADE", "CONTRAST", "MANAGE", "ARTICULATE")
+        );
 
-        courseRepository.save(Course.builder()
-                .title("Inglés Intermedio")
-                .description("Curso para mejorar fluidez y uso práctico del idioma.")
-                .level(CourseLevel.INTERMEDIATE)
-                .monthlyPrice(BigDecimal.valueOf(20000))
-                .active(true)
-                .build());
+    }
 
-        courseRepository.save(Course.builder()
-                .title("Inglés Avanzado")
-                .description("Curso avanzado para precisión, speaking y escenarios reales.")
-                .level(CourseLevel.ADVANCED)
-                .monthlyPrice(BigDecimal.valueOf(25000))
-                .active(true)
-                .build());
+    private Course ensureCourseForLevel(CourseLevel level, String title, BigDecimal monthlyPrice, String description, List<String> wordPool) {
+        Course course = courseRepository.findAll().stream()
+                .filter(existing -> existing.getLevel() == level)
+                .findFirst()
+                .orElseGet(() -> courseRepository.save(Course.builder()
+                        .title(title)
+                        .description(description)
+                        .level(level)
+                        .monthlyPrice(monthlyPrice)
+                        .active(true)
+                        .build()));
 
+        if (lessonRepository.findByCourseIdOrderByOrderIndexAsc(course.getId()).isEmpty()) {
+            createDemoLessons(course, level, wordPool);
+        }
+        return course;
+    }
+
+    private void createDemoLessons(Course course, CourseLevel level, List<String> wordPool) {
         Lesson lesson1 = lessonRepository.save(Lesson.builder()
-                .course(beginner)
+                .course(course)
                 .orderIndex(1)
-                .title("Saludos y presentaciones")
-                .videoUrl("https://example.com/videos/lesson-1.mp4")
-                .description("Aprendé vocabulario inicial y expresiones básicas para presentarte.")
+                .title(level == CourseLevel.BEGINNER ? "Saludos y presentaciones" :
+                        level == CourseLevel.INTERMEDIATE ? "Situaciones cotidianas" : "Conversaciones profesionales")
+                .videoUrl("https://example.com/videos/" + course.getLevel().name().toLowerCase() + "-lesson-1.mp4")
+                .description("Lección inicial para practicar vocabulario y comprensión del nivel seleccionado.")
                 .build());
 
         Activity wordActivity = activityRepository.save(Activity.builder()
                 .lesson(lesson1)
                 .type(ActivityType.WORD_SEARCH)
-                .title("Sopa de letras de saludos")
-                .minPassScore(70)
+                .title(level == CourseLevel.BEGINNER ? "Sopa de letras de nivel inicial" :
+                        level == CourseLevel.INTERMEDIATE ? "Sopa de letras intermedia" : "Sopa de letras avanzada")
+                .minPassScore(100)
                 .build());
 
-        List<String> words = List.of("HELLO", "WORLD", "TEACHER", "ENGLISH", "BOOK");
-        for (String word : words) {
+        for (String word : wordPool) {
             wordSearchWordRepository.save(WordSearchWord.builder().activity(wordActivity).word(word).build());
         }
 
         Lesson lesson2 = lessonRepository.save(Lesson.builder()
-                .course(beginner)
+                .course(course)
                 .orderIndex(2)
-                .title("Vocabulario básico")
-                .videoUrl("https://example.com/videos/lesson-2.mp4")
-                .description("Repasá frases simples y vocabulario cotidiano.")
+                .title(level == CourseLevel.BEGINNER ? "Vocabulario básico" :
+                        level == CourseLevel.INTERMEDIATE ? "Expresiones prácticas" : "Análisis y debate")
+                .videoUrl("https://example.com/videos/" + course.getLevel().name().toLowerCase() + "-lesson-2.mp4")
+                .description("Lección de práctica con preguntas y opciones para consolidar el aprendizaje.")
                 .build());
 
         Activity quizActivity = activityRepository.save(Activity.builder()
                 .lesson(lesson2)
                 .type(ActivityType.QUIZ)
-                .title("Quiz de vocabulario")
+                .title(level == CourseLevel.BEGINNER ? "Quiz de vocabulario" :
+                        level == CourseLevel.INTERMEDIATE ? "Quiz de expresiones" : "Quiz avanzado")
                 .minPassScore(70)
                 .build());
 
         QuizQuestion question1 = quizQuestionRepository.save(QuizQuestion.builder()
                 .activity(quizActivity)
-                .questionText("¿Cómo se dice 'hola' en inglés?")
+                .questionText(level == CourseLevel.BEGINNER ? "¿Cómo se dice 'hola' en inglés?" :
+                        level == CourseLevel.INTERMEDIATE ? "¿Qué significa 'to plan' en español?" : "¿Qué es 'to articulate'?")
                 .orderIndex(1)
                 .build());
 
-        quizOptionRepository.save(QuizOption.builder().question(question1).optionText("Hello").isCorrect(true).build());
-        quizOptionRepository.save(QuizOption.builder().question(question1).optionText("Goodbye").isCorrect(false).build());
-        quizOptionRepository.save(QuizOption.builder().question(question1).optionText("Book").isCorrect(false).build());
+        quizOptionRepository.save(QuizOption.builder().question(question1).optionText(
+                level == CourseLevel.BEGINNER ? "Hello" :
+                        level == CourseLevel.INTERMEDIATE ? "Planificar" : "Articular").isCorrect(true).build());
+        quizOptionRepository.save(QuizOption.builder().question(question1).optionText(
+                level == CourseLevel.BEGINNER ? "Goodbye" :
+                        level == CourseLevel.INTERMEDIATE ? "Estudiar" : "Querer").isCorrect(false).build());
+        quizOptionRepository.save(QuizOption.builder().question(question1).optionText(
+                level == CourseLevel.BEGINNER ? "Book" :
+                        level == CourseLevel.INTERMEDIATE ? "Negociar" : "Acordar").isCorrect(false).build());
 
         QuizQuestion question2 = quizQuestionRepository.save(QuizQuestion.builder()
                 .activity(quizActivity)
-                .questionText("¿Qué significa 'teacher'?")
+                .questionText(level == CourseLevel.BEGINNER ? "¿Qué significa 'teacher'?" :
+                        level == CourseLevel.INTERMEDIATE ? "¿Qué palabra corresponde a 'reunión'?" : "¿Qué significa 'to negotiate'?")
                 .orderIndex(2)
                 .build());
 
-        quizOptionRepository.save(QuizOption.builder().question(question2).optionText("Profesor/a").isCorrect(true).build());
-        quizOptionRepository.save(QuizOption.builder().question(question2).optionText("Mesa").isCorrect(false).build());
-        quizOptionRepository.save(QuizOption.builder().question(question2).optionText("Libro").isCorrect(false).build());
+        quizOptionRepository.save(QuizOption.builder().question(question2).optionText(
+                level == CourseLevel.BEGINNER ? "Profesor/a" :
+                        level == CourseLevel.INTERMEDIATE ? "Meeting" : "Negociar").isCorrect(true).build());
+        quizOptionRepository.save(QuizOption.builder().question(question2).optionText(
+                level == CourseLevel.BEGINNER ? "Mesa" :
+                        level == CourseLevel.INTERMEDIATE ? "Teacher" : "Estudiar").isCorrect(false).build());
+        quizOptionRepository.save(QuizOption.builder().question(question2).optionText(
+                level == CourseLevel.BEGINNER ? "Libro" :
+                        level == CourseLevel.INTERMEDIATE ? "Library" : "Escribir").isCorrect(false).build());
+    }
 
-        Ebook ebook = ebookRepository.save(Ebook.builder()
-                .title("Guía de Phrasal Verbs")
-                .description("Material complementario con phrasal verbs para practicar.")
+    private void ensureSeedEbooks() {
+        if (ebookRepository.count() != 0) {
+            return;
+        }
+
+        ebookRepository.save(Ebook.builder()
+                .title("Guía Práctica de Phrasal Verbs")
+                .description("Material complementario con phrasal verbs para practicar y reforzar el vocabulario.")
                 .price(BigDecimal.valueOf(8500))
                 .filePath("/files/guia-phrasal-verbs.pdf")
                 .coverUrl("https://example.com/covers/phrasal-verbs.jpg")
                 .build());
 
+        ebookRepository.save(Ebook.builder()
+                .title("English for Travel - Workbook Interactivo")
+                .description("Workbook interactivo para situaciones reales de viaje y comunicación práctica.")
+                .price(BigDecimal.valueOf(9500))
+                .filePath("/files/english-for-travel.pdf")
+                .coverUrl("https://example.com/covers/travel-workbook.jpg")
+                .build());
+    }
+
+    private void ensureStudentBeginnerEnrollment() {
         UserSec student = userRepository.findByUsername("alumno@rainbow.com")
                 .orElseThrow(() -> new IllegalStateException("Usuario alumno no encontrado para la semilla"));
 
-        subscriptionRepository.save(Subscription.builder()
-                .student(student)
-                .course(beginner)
-                .status(SubscriptionStatus.ACTIVE)
-                .startDate(LocalDate.now())
-                .endDate(LocalDate.now().plusMonths(1))
-                .amountPaid(BigDecimal.valueOf(15000))
-                .build());
+        Course beginner = courseRepository.findAll().stream()
+                .filter(course -> course.getLevel() == CourseLevel.BEGINNER)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Curso BEGINNER no encontrado para la suscripción de prueba"));
 
-        studentProgressRepository.save(StudentProgress.builder()
-                .student(student)
-                .lesson(lesson1)
-                .status(StudentProgressStatus.UNLOCKED)
-                .score(0)
-                .build());
+        boolean hasActiveSubscription = subscriptionRepository.findByStudentId(student.getId()).stream()
+                .anyMatch(subscription -> subscription.getCourse().getId().equals(beginner.getId())
+                        && subscription.getStatus() == SubscriptionStatus.ACTIVE);
 
-        studentProgressRepository.save(StudentProgress.builder()
-                .student(student)
-                .lesson(lesson2)
-                .status(StudentProgressStatus.LOCKED)
-                .score(0)
-                .build());
+        if (!hasActiveSubscription) {
+            subscriptionRepository.save(Subscription.builder()
+                    .student(student)
+                    .course(beginner)
+                    .status(SubscriptionStatus.ACTIVE)
+                    .startDate(LocalDate.now())
+                    .endDate(LocalDate.now().plusDays(30))
+                    .amountPaid(beginner.getMonthlyPrice())
+                    .build());
+        }
 
-        log.info("DataInitializer: cursos, lecciones, actividades, ebook y suscripción de demo creados.");
+        List<Lesson> lessons = lessonRepository.findByCourseIdOrderByOrderIndexAsc(beginner.getId());
+        if (lessons.isEmpty()) {
+            return;
+        }
+
+        for (int i = 0; i < lessons.size(); i++) {
+            Lesson lesson = lessons.get(i);
+            StudentProgressStatus status = i == 0 ? StudentProgressStatus.UNLOCKED : StudentProgressStatus.LOCKED;
+            StudentProgress progress = studentProgressRepository.findByStudentIdAndLessonId(student.getId(), lesson.getId())
+                    .orElseGet(() -> StudentProgress.builder()
+                            .student(student)
+                            .lesson(lesson)
+                            .score(0)
+                            .build());
+
+            progress.setStatus(status);
+            progress.setScore(0);
+            studentProgressRepository.save(progress);
+        }
     }
 
     private Permission getOrCreatePermission(String permissionName) {
@@ -246,13 +314,16 @@ public class DataInitializer implements CommandLineRunner {
         return roleRepository.save(role);
     }
 
-    private UserSec getOrCreateUser(String username, String rawPassword, String fullName, Role role) {
+    private UserSec getOrCreateUser(String username, String rawPassword, String fullName, String dni, Role role) {
         UserSec user = userRepository.findByUsername(username)
                 .orElseGet(UserSec::new);
 
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode(rawPassword));
         user.setFullName(fullName);
+        user.setDni(dni);
+        user.setLastLoginAt(LocalDateTime.now());
+        user.setEmailVerified(true);
         user.setGraduated(false);
         user.setEnabled(true);
         user.setAccountNonExpired(true);

@@ -33,13 +33,11 @@ public class EbookController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('TEACHER', 'STUDENT')")
     public ResponseEntity<List<EbookResponseDTO>> getAll() {
         return ResponseEntity.ok(ebookService.findAll());
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('TEACHER', 'STUDENT')")
     public ResponseEntity<EbookResponseDTO> getById(@PathVariable Long id) {
         return ResponseEntity.ok(ebookService.findById(id));
     }

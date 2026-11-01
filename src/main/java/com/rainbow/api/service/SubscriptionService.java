@@ -48,6 +48,11 @@ public class SubscriptionService implements ISubscriptionService {
     }
 
     @Override
+    public List<SubscriptionResponseDTO> findByStudentId(Long studentId) {
+        return subscriptionRepository.findByStudentId(studentId).stream().map(this::toResponse).toList();
+    }
+
+    @Override
     public SubscriptionResponseDTO findById(Long id) {
         return toResponse(findByIdOrThrow(id));
     }

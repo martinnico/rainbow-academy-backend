@@ -7,6 +7,7 @@ import java.util.List;
 
 public interface IEbookPurchaseService {
     List<EbookPurchaseResponseDTO> findAll();
+    List<EbookPurchaseResponseDTO> findByStudentId(Long studentId);
     EbookPurchaseResponseDTO findById(Long id);
     EbookPurchaseResponseDTO create(EbookPurchaseRequestDTO requestDTO);
     EbookPurchaseResponseDTO update(Long id, EbookPurchaseRequestDTO requestDTO);

@@ -30,6 +30,11 @@ public class LessonService implements ILessonService {
     }
 
     @Override
+    public List<LessonResponseDTO> findByCourseId(Long courseId) {
+        return lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId).stream().map(this::toResponse).toList();
+    }
+
+    @Override
     public LessonResponseDTO findById(Long id) {
         return toResponse(findByIdOrThrow(id));
     }

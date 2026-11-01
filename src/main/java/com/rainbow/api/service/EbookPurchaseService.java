@@ -34,6 +34,11 @@ public class EbookPurchaseService implements IEbookPurchaseService {
     }
 
     @Override
+    public List<EbookPurchaseResponseDTO> findByStudentId(Long studentId) {
+        return ebookPurchaseRepository.findByStudentId(studentId).stream().map(this::toResponse).toList();
+    }
+
+    @Override
     public EbookPurchaseResponseDTO findById(Long id) {
         return toResponse(findByIdOrThrow(id));
     }
