@@ -81,9 +81,11 @@ public class ActivityService implements IActivityService {
     }
 
     @Override
+    @Transactional
     public void deleteById(Long id) {
-        Activity activity = findByIdOrThrow(id);
-        activityRepository.delete(activity);
+        findByIdOrThrow(id);
+        deleteExistingNestedConfig(id);
+        activityRepository.deleteById(id);
     }
 
     private Activity findByIdOrThrow(Long id) {
@@ -104,18 +106,7 @@ public class ActivityService implements IActivityService {
     }
 
     private void persistNestedData(Activity activity, ActivityRequestDTO requestDTO) {
-        List<WordSearchWord> existingWords = wordSearchWordRepository.findByActivityIdOrderByIdAsc(activity.getId());
-        if (!existingWords.isEmpty()) {
-            wordSearchWordRepository.deleteAll(existingWords);
-        }
-
-        List<QuizQuestion> existingQuestions = quizQuestionRepository.findByActivityIdOrderByOrderIndexAsc(activity.getId());
-        if (!existingQuestions.isEmpty()) {
-            for (QuizQuestion question : existingQuestions) {
-                quizOptionRepository.deleteAll(quizOptionRepository.findByQuestionIdOrderByIdAsc(question.getId()));
-            }
-            quizQuestionRepository.deleteAll(existingQuestions);
-        }
+        deleteExistingNestedConfig(activity.getId());
 
         if (requestDTO.type() == ActivityType.WORD_SEARCH) {
             if (requestDTO.words() != null) {
@@ -155,8 +146,24 @@ public class ActivityService implements IActivityService {
                         }
                     }
                 }
+
             }
         }
+    }
+
+    private void deleteExistingNestedConfig(Long activityId) {
+        wordSearchWordRepository.deleteByActivityId(activityId);
+
+        List<QuizQuestion> existingQuestions = quizQuestionRepository.findByActivityIdOrderByOrderIndexAsc(activityId);
+        if (existingQuestions.isEmpty()) {
+            return;
+        }
+
+        List<Long> questionIds = existingQuestions.stream()
+                .map(QuizQuestion::getId)
+                .toList();
+        quizOptionRepository.deleteByQuestionIdIn(questionIds);
+        quizQuestionRepository.deleteByActivityId(activityId);
     }
 
     private ActivityResponseDTO toResponse(Activity activity) {

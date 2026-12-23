@@ -43,19 +43,41 @@ public class PaymentController {
         }
 
         if (resolvedReference != null && !resolvedReference.isBlank()) {
-            String[] referenceParts = resolvedReference.split("_STUDENT_");
-            if (referenceParts.length == 2) {
-                String itemReference = referenceParts[0];
-                String[] itemParts = itemReference.split("_", 2);
-                if (itemParts.length == 2) {
-                    String itemType = itemParts[0];
-                    Long itemId = Long.parseLong(itemParts[1]);
-                    Long studentId = Long.parseLong(referenceParts[1]);
-                    paymentService.activatePurchase(itemType, itemId, studentId);
-                }
-            }
+            parseAndActivatePurchase(resolvedReference);
         }
 
         return ResponseEntity.ok("OK");
+    }
+
+    private void parseAndActivatePurchase(String reference) {
+        if (reference.contains("|ITEM|") && reference.contains("|STUDENT|")) {
+            String[] studentSplit = reference.split("\\|STUDENT\\|");
+            if (studentSplit.length != 2) {
+                return;
+            }
+            String[] itemSplit = studentSplit[0].split("\\|ITEM\\|");
+            if (itemSplit.length != 2) {
+                return;
+            }
+            String itemType = itemSplit[0];
+            Long itemId = "NULL".equalsIgnoreCase(itemSplit[1]) ? null : Long.parseLong(itemSplit[1]);
+            Long studentId = Long.parseLong(studentSplit[1]);
+            paymentService.activatePurchase(itemType, itemId, studentId);
+            return;
+        }
+
+        String[] referenceParts = reference.split("_STUDENT_");
+        if (referenceParts.length != 2) {
+            return;
+        }
+        String itemReference = referenceParts[0];
+        String[] itemParts = itemReference.split("_", 2);
+        if (itemParts.length != 2) {
+            return;
+        }
+        String itemType = itemParts[0];
+        Long itemId = Long.parseLong(itemParts[1]);
+        Long studentId = Long.parseLong(referenceParts[1]);
+        paymentService.activatePurchase(itemType, itemId, studentId);
     }
 }

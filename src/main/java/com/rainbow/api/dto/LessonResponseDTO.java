@@ -6,6 +6,7 @@ public record LessonResponseDTO(
         Integer orderIndex,
         String title,
         String videoUrl,
-        String description
+        String description,
+        ActivityResponseDTO activity
 ) {
 }

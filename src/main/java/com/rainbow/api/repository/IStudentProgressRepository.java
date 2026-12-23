@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface IStudentProgressRepository extends JpaRepository<StudentProgress, Long> {
     Optional<StudentProgress> findByStudentIdAndLessonId(Long studentId, Long lessonId);
     List<StudentProgress> findByStudentIdAndLesson_CourseIdOrderByLesson_OrderIndexAsc(Long studentId, Long courseId);
+    void deleteByLessonId(Long lessonId);
 }

@@ -131,4 +131,16 @@ public class AuthService implements IAuthService {
                 roles
         );
     }
+
+    @Override
+    public boolean verifyCurrentUserPassword(String rawPassword) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getName() == null) {
+            return false;
+        }
+
+        UserSec user = userRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
+        return passwordEncoder.matches(rawPassword, user.getPassword());
+    }
 }

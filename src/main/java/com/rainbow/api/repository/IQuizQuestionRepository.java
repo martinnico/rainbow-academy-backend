@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface IQuizQuestionRepository extends JpaRepository<QuizQuestion, Long> {
     List<QuizQuestion> findByActivityIdOrderByOrderIndexAsc(Long activityId);
+    void deleteByActivityId(Long activityId);
 }

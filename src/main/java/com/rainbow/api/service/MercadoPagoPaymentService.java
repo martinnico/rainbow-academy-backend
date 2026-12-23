@@ -6,7 +6,7 @@ import com.rainbow.api.dto.PaymentPreferenceResponseDTO;
 import com.rainbow.api.dto.SubscriptionRequestDTO;
 import com.rainbow.api.entity.Course;
 import com.rainbow.api.entity.Ebook;
-import com.rainbow.api.entity.Subscription;
+import com.rainbow.api.entity.SubscriptionPlanType;
 import com.rainbow.api.entity.SubscriptionStatus;
 import com.rainbow.api.entity.UserSec;
 import com.rainbow.api.exception.ResourceNotFoundException;
@@ -32,6 +32,9 @@ import java.util.Map;
 @Service
 @Transactional(readOnly = true)
 public class MercadoPagoPaymentService implements IPaymentService {
+
+    private static final BigDecimal MEMBERSHIP_MONTHLY_PRICE = new BigDecimal("35000.00");
+    private static final BigDecimal MEMBERSHIP_ANNUAL_PRICE = new BigDecimal("350000.00");
 
     private final IUserRepository userRepository;
     private final ICourseRepository courseRepository;
@@ -74,101 +77,51 @@ public class MercadoPagoPaymentService implements IPaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + request.studentId()));
 
         String normalizedType = normalizeItemType(request.itemType());
+        String title;
+        BigDecimal amount;
+        Long requestedItemId = request.itemId();
+        Long resolvedItemId;
+
         if ("COURSE".equals(normalizedType)) {
-            Course course = courseRepository.findById(request.itemId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + request.itemId()));
-            String externalReference = buildExternalReference(normalizedType, request.itemId(), request.studentId());
-            if (StringUtils.hasText(accessToken)) {
-                Map<String, Object> payload = new LinkedHashMap<>();
-                payload.put("items", List.of(Map.of(
-                        "title", course.getTitle(),
-                        "quantity", 1,
-                        "currency_id", "ARS",
-                        "unit_price", course.getMonthlyPrice()
-                )));
-                payload.put("payer", Map.of(
-                        "name", student.getFullName() != null ? student.getFullName() : student.getUsername(),
-                        "email", student.getUsername(),
-                        "identification", Map.of("type", "DNI", "number", safeDni(student))
-                ));
-                payload.put("back_urls", Map.of(
-                        "success", frontendUrl,
-                        "failure", frontendUrl,
-                        "pending", frontendUrl
-                ));
-                payload.put("auto_return", "approved");
-                payload.put("external_reference", externalReference);
-
-                Map<String, Object> response = restClient.post()
-                        .uri("/checkout/preferences")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header("Authorization", "Bearer " + accessToken)
-                        .body(payload)
-                        .retrieve()
-                        .body(Map.class);
-
-                String preferenceId = response != null && response.get("id") != null ? response.get("id").toString() : "";
-                String initPoint = response != null && response.get("init_point") != null ? response.get("init_point").toString() : "";
-                return new PaymentPreferenceResponseDTO(preferenceId, initPoint, false, "Preferencia de pago creada en Mercado Pago");
+            if (requestedItemId == null) {
+                throw new IllegalArgumentException("itemId es obligatorio para COURSE");
             }
-
-            activatePurchase(normalizedType, request.itemId(), request.studentId());
-            return new PaymentPreferenceResponseDTO(
-                    "local-course-demo",
-                    frontendUrl + "/dashboard?payment=success",
-                    true,
-                    "Pago simulado localmente. La suscripción quedó activada."
-            );
+            Course course = courseRepository.findById(requestedItemId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + requestedItemId));
+            title = course.getTitle();
+            amount = course.getMonthlyPrice();
+            resolvedItemId = requestedItemId;
+        } else if ("EBOOK".equals(normalizedType)) {
+            if (requestedItemId == null) {
+                throw new IllegalArgumentException("itemId es obligatorio para EBOOK");
+            }
+            Ebook ebook = ebookRepository.findById(requestedItemId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Ebook not found with id: " + requestedItemId));
+            title = ebook.getTitle();
+            amount = ebook.getPrice();
+            resolvedItemId = requestedItemId;
+        } else if ("MEMBERSHIP_MONTHLY".equals(normalizedType)) {
+            title = "Rainbow Academy Membership Monthly";
+            amount = MEMBERSHIP_MONTHLY_PRICE;
+            resolvedItemId = null;
+        } else {
+            title = "Rainbow Academy Membership Annual";
+            amount = MEMBERSHIP_ANNUAL_PRICE;
+            resolvedItemId = null;
         }
 
-        if ("EBOOK".equals(normalizedType)) {
-            Ebook ebook = ebookRepository.findById(request.itemId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Ebook not found with id: " + request.itemId()));
-            String externalReference = buildExternalReference(normalizedType, request.itemId(), request.studentId());
-            if (StringUtils.hasText(accessToken)) {
-                Map<String, Object> payload = new LinkedHashMap<>();
-                payload.put("items", List.of(Map.of(
-                        "title", ebook.getTitle(),
-                        "quantity", 1,
-                        "currency_id", "ARS",
-                        "unit_price", ebook.getPrice()
-                )));
-                payload.put("payer", Map.of(
-                        "name", student.getFullName() != null ? student.getFullName() : student.getUsername(),
-                        "email", student.getUsername(),
-                        "identification", Map.of("type", "DNI", "number", safeDni(student))
-                ));
-                payload.put("back_urls", Map.of(
-                        "success", frontendUrl,
-                        "failure", frontendUrl,
-                        "pending", frontendUrl
-                ));
-                payload.put("auto_return", "approved");
-                payload.put("external_reference", externalReference);
-
-                Map<String, Object> response = restClient.post()
-                        .uri("/checkout/preferences")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header("Authorization", "Bearer " + accessToken)
-                        .body(payload)
-                        .retrieve()
-                        .body(Map.class);
-
-                String preferenceId = response != null && response.get("id") != null ? response.get("id").toString() : "";
-                String initPoint = response != null && response.get("init_point") != null ? response.get("init_point").toString() : "";
-                return new PaymentPreferenceResponseDTO(preferenceId, initPoint, false, "Preferencia de pago creada en Mercado Pago");
-            }
-
-            activatePurchase(normalizedType, request.itemId(), request.studentId());
-            return new PaymentPreferenceResponseDTO(
-                    "local-ebook-demo",
-                    frontendUrl + "/ebooks/" + request.itemId() + "?payment=success",
-                    true,
-                    "Pago simulado localmente. El ebook quedó activado."
-            );
+        String externalReference = buildExternalReference(normalizedType, resolvedItemId, request.studentId());
+        if (StringUtils.hasText(accessToken)) {
+            return createMercadoPagoPreference(student, title, amount, externalReference);
         }
 
-        throw new IllegalArgumentException("Tipo de item inválido. Debe ser COURSE o EBOOK");
+        activatePurchase(normalizedType, resolvedItemId, request.studentId());
+        return new PaymentPreferenceResponseDTO(
+                "local-" + normalizedType.toLowerCase() + "-demo",
+                buildLocalRedirect(normalizedType, request.itemId()),
+                true,
+                localMessage(normalizedType)
+        );
     }
 
     @Override
@@ -176,12 +129,17 @@ public class MercadoPagoPaymentService implements IPaymentService {
     public void activatePurchase(String itemType, Long itemId, Long studentId) {
         String normalizedType = normalizeItemType(itemType);
         if ("COURSE".equals(normalizedType)) {
+            if (itemId == null) {
+                throw new IllegalArgumentException("itemId es obligatorio para COURSE");
+            }
             Course course = courseRepository.findById(itemId)
                     .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + itemId));
-            boolean hasActiveSubscription = subscriptionRepository.findByStudentId(studentId).stream()
-                    .anyMatch(subscription -> subscription.getCourse().getId().equals(itemId)
-                            && subscription.getStatus() == SubscriptionStatus.ACTIVE
-                            && !subscription.getEndDate().isBefore(LocalDate.now()));
+            boolean hasActiveSubscription = subscriptionRepository.existsByStudentIdAndCourseIdAndStatusAndEndDateGreaterThanEqual(
+                    studentId,
+                    itemId,
+                    SubscriptionStatus.ACTIVE,
+                    LocalDate.now()
+            );
             if (hasActiveSubscription) {
                 return;
             }
@@ -189,6 +147,7 @@ public class MercadoPagoPaymentService implements IPaymentService {
             subscriptionService.create(new SubscriptionRequestDTO(
                     studentId,
                     itemId,
+                    SubscriptionPlanType.SINGLE_COURSE,
                     SubscriptionStatus.ACTIVE,
                     LocalDate.now(),
                     LocalDate.now().plusDays(30),
@@ -198,6 +157,9 @@ public class MercadoPagoPaymentService implements IPaymentService {
         }
 
         if ("EBOOK".equals(normalizedType)) {
+            if (itemId == null) {
+                throw new IllegalArgumentException("itemId es obligatorio para EBOOK");
+            }
             if (ebookPurchaseRepository.existsByStudentIdAndEbookId(studentId, itemId)) {
                 return;
             }
@@ -213,11 +175,12 @@ public class MercadoPagoPaymentService implements IPaymentService {
             return;
         }
 
-        throw new IllegalArgumentException("Tipo de item inválido. Debe ser COURSE o EBOOK");
+        activateMembership(normalizedType, studentId);
     }
 
     private String buildExternalReference(String itemType, Long itemId, Long studentId) {
-        return itemType + "_" + itemId + "_STUDENT_" + studentId;
+        String resolvedItem = itemId != null ? itemId.toString() : "NULL";
+        return itemType + "|ITEM|" + resolvedItem + "|STUDENT|" + studentId;
     }
 
     private String normalizeItemType(String itemType) {
@@ -225,10 +188,92 @@ public class MercadoPagoPaymentService implements IPaymentService {
             throw new IllegalArgumentException("El tipo de item es obligatorio");
         }
         String normalized = itemType.trim().toUpperCase();
-        if (!"COURSE".equals(normalized) && !"EBOOK".equals(normalized)) {
-            throw new IllegalArgumentException("Tipo de item inválido. Debe ser COURSE o EBOOK");
+        if (!"COURSE".equals(normalized)
+                && !"EBOOK".equals(normalized)
+                && !"MEMBERSHIP_MONTHLY".equals(normalized)
+                && !"MEMBERSHIP_ANNUAL".equals(normalized)) {
+            throw new IllegalArgumentException("Tipo de item inválido. Debe ser COURSE, EBOOK, MEMBERSHIP_MONTHLY o MEMBERSHIP_ANNUAL");
         }
         return normalized;
+    }
+
+    private void activateMembership(String normalizedType, Long studentId) {
+        SubscriptionPlanType planType = "MEMBERSHIP_MONTHLY".equals(normalizedType)
+                ? SubscriptionPlanType.MEMBERSHIP_MONTHLY
+                : SubscriptionPlanType.MEMBERSHIP_ANNUAL;
+        BigDecimal price = "MEMBERSHIP_MONTHLY".equals(normalizedType) ? MEMBERSHIP_MONTHLY_PRICE : MEMBERSHIP_ANNUAL_PRICE;
+        int days = "MEMBERSHIP_MONTHLY".equals(normalizedType) ? 30 : 365;
+
+        boolean hasActivePlan = subscriptionRepository.existsByStudentIdAndStatusAndEndDateGreaterThanEqualAndPlanType(
+                studentId,
+                SubscriptionStatus.ACTIVE,
+                LocalDate.now(),
+                planType
+        );
+        if (hasActivePlan) {
+            return;
+        }
+
+        subscriptionService.create(new SubscriptionRequestDTO(
+                studentId,
+                null,
+                planType,
+                SubscriptionStatus.ACTIVE,
+                LocalDate.now(),
+                LocalDate.now().plusDays(days),
+                price
+        ));
+    }
+
+    private PaymentPreferenceResponseDTO createMercadoPagoPreference(UserSec student, String title, BigDecimal unitPrice, String externalReference) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("items", List.of(Map.of(
+                "title", title,
+                "quantity", 1,
+                "currency_id", "ARS",
+                "unit_price", unitPrice
+        )));
+        payload.put("payer", Map.of(
+                "name", student.getFullName() != null ? student.getFullName() : student.getUsername(),
+                "email", student.getUsername(),
+                "identification", Map.of("type", "DNI", "number", safeDni(student))
+        ));
+        payload.put("back_urls", Map.of(
+                "success", frontendUrl,
+                "failure", frontendUrl,
+                "pending", frontendUrl
+        ));
+        payload.put("auto_return", "approved");
+        payload.put("external_reference", externalReference);
+
+        Map<String, Object> response = restClient.post()
+                .uri("/checkout/preferences")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + accessToken)
+                .body(payload)
+                .retrieve()
+                .body(Map.class);
+
+        String preferenceId = response != null && response.get("id") != null ? response.get("id").toString() : "";
+        String initPoint = response != null && response.get("init_point") != null ? response.get("init_point").toString() : "";
+        return new PaymentPreferenceResponseDTO(preferenceId, initPoint, false, "Preferencia de pago creada en Mercado Pago");
+    }
+
+    private String buildLocalRedirect(String itemType, Long itemId) {
+        if ("EBOOK".equals(itemType) && itemId != null) {
+            return frontendUrl + "/ebooks/" + itemId + "?payment=success";
+        }
+        return frontendUrl + "/dashboard?payment=success";
+    }
+
+    private String localMessage(String itemType) {
+        if ("COURSE".equals(itemType)) {
+            return "Pago simulado localmente. La suscripción quedó activada.";
+        }
+        if ("EBOOK".equals(itemType)) {
+            return "Pago simulado localmente. El ebook quedó activado.";
+        }
+        return "Pago simulado localmente. La membresía quedó activada.";
     }
 
     private String safeDni(UserSec student) {

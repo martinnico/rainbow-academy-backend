@@ -9,4 +9,5 @@ public interface IAuthService {
     AuthResponseDTO login(AuthLoginRequestDTO request);
     AuthResponseDTO register(AuthRegisterRequestDTO request);
     UserProfileResponseDTO getCurrentUserProfile();
+    boolean verifyCurrentUserPassword(String rawPassword);
 }

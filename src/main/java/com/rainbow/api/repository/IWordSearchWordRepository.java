@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface IWordSearchWordRepository extends JpaRepository<WordSearchWord, Long> {
     List<WordSearchWord> findByActivityIdOrderByIdAsc(Long activityId);
+    void deleteByActivityId(Long activityId);
 }

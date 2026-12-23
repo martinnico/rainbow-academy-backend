@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotNull;
 
 public record PaymentPreferenceRequestDTO(
         @NotNull String itemType,
-        @NotNull Long itemId,
+        Long itemId,
         @NotNull Long studentId
 ) {
 }

@@ -12,4 +12,5 @@ public interface ISubscriptionService {
     SubscriptionResponseDTO create(SubscriptionRequestDTO requestDTO);
     SubscriptionResponseDTO update(Long id, SubscriptionRequestDTO requestDTO);
     void deleteById(Long id);
+    boolean hasActiveGlobalMembership(Long studentId);
 }

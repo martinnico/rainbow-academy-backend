@@ -6,6 +6,7 @@ import com.rainbow.api.entity.Course;
 import com.rainbow.api.entity.Lesson;
 import com.rainbow.api.entity.StudentProgress;
 import com.rainbow.api.entity.StudentProgressStatus;
+import com.rainbow.api.entity.SubscriptionPlanType;
 import com.rainbow.api.entity.Subscription;
 import com.rainbow.api.entity.SubscriptionStatus;
 import com.rainbow.api.entity.UserSec;
@@ -18,6 +19,7 @@ import com.rainbow.api.repository.IUserRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -64,7 +66,7 @@ public class SubscriptionService implements ISubscriptionService {
         Subscription savedSubscription = subscriptionRepository.save(subscription);
 
         if (savedSubscription.getStatus() == SubscriptionStatus.ACTIVE) {
-            initializeCourseProgress(savedSubscription.getStudent(), savedSubscription.getCourse().getId());
+            initializeProgressForActiveSubscription(savedSubscription);
         }
 
         return toResponse(savedSubscription);
@@ -77,7 +79,7 @@ public class SubscriptionService implements ISubscriptionService {
         Subscription savedSubscription = subscriptionRepository.save(subscription);
 
         if (savedSubscription.getStatus() == SubscriptionStatus.ACTIVE) {
-            initializeCourseProgress(savedSubscription.getStudent(), savedSubscription.getCourse().getId());
+            initializeProgressForActiveSubscription(savedSubscription);
         }
 
         return toResponse(savedSubscription);
@@ -87,6 +89,16 @@ public class SubscriptionService implements ISubscriptionService {
     public void deleteById(Long id) {
         Subscription subscription = findByIdOrThrow(id);
         subscriptionRepository.delete(subscription);
+    }
+
+    @Override
+    public boolean hasActiveGlobalMembership(Long studentId) {
+        return subscriptionRepository.existsByStudentIdAndStatusAndEndDateGreaterThanEqualAndPlanTypeIn(
+                studentId,
+                SubscriptionStatus.ACTIVE,
+                LocalDate.now(),
+                List.of(SubscriptionPlanType.MEMBERSHIP_MONTHLY, SubscriptionPlanType.MEMBERSHIP_ANNUAL)
+        );
     }
 
     private Subscription findByIdOrThrow(Long id) {
@@ -102,6 +114,17 @@ public class SubscriptionService implements ISubscriptionService {
     private Course findCourseByIdOrThrow(Long id) {
         return courseRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + id));
+    }
+
+    private void initializeProgressForActiveSubscription(Subscription subscription) {
+        if (subscription.getPlanType() == SubscriptionPlanType.SINGLE_COURSE && subscription.getCourse() != null) {
+            initializeCourseProgress(subscription.getStudent(), subscription.getCourse().getId());
+            return;
+        }
+        if (subscription.getPlanType() == SubscriptionPlanType.MEMBERSHIP_MONTHLY
+                || subscription.getPlanType() == SubscriptionPlanType.MEMBERSHIP_ANNUAL) {
+            initializeAllActiveCoursesProgress(subscription.getStudent());
+        }
     }
 
     private void initializeCourseProgress(UserSec student, Long courseId) {
@@ -131,12 +154,34 @@ public class SubscriptionService implements ISubscriptionService {
         studentProgressRepository.save(progress);
     }
 
+    private void initializeAllActiveCoursesProgress(UserSec student) {
+        List<Course> activeCourses = courseRepository.findByActiveTrue();
+        for (Course course : activeCourses) {
+            initializeCourseProgress(student, course.getId());
+        }
+    }
+
     private void applyRequest(Subscription subscription, SubscriptionRequestDTO requestDTO) {
         if (requestDTO.endDate().isBefore(requestDTO.startDate())) {
             throw new IllegalArgumentException("endDate must be equal or after startDate");
         }
+        if (requestDTO.planType() == null) {
+            throw new IllegalArgumentException("planType is required");
+        }
+        if (requestDTO.planType() == SubscriptionPlanType.SINGLE_COURSE && requestDTO.courseId() == null) {
+            throw new IllegalArgumentException("courseId is required when planType is SINGLE_COURSE");
+        }
+        if (requestDTO.planType() != SubscriptionPlanType.SINGLE_COURSE && requestDTO.courseId() != null) {
+            throw new IllegalArgumentException("courseId must be null when planType is MEMBERSHIP_MONTHLY or MEMBERSHIP_ANNUAL");
+        }
+
         subscription.setStudent(findStudentByIdOrThrow(requestDTO.studentId()));
-        subscription.setCourse(findCourseByIdOrThrow(requestDTO.courseId()));
+        subscription.setPlanType(requestDTO.planType());
+        if (requestDTO.planType() == SubscriptionPlanType.SINGLE_COURSE) {
+            subscription.setCourse(findCourseByIdOrThrow(requestDTO.courseId()));
+        } else {
+            subscription.setCourse(null);
+        }
         subscription.setStatus(requestDTO.status());
         subscription.setStartDate(requestDTO.startDate());
         subscription.setEndDate(requestDTO.endDate());
@@ -147,7 +192,8 @@ public class SubscriptionService implements ISubscriptionService {
         return new SubscriptionResponseDTO(
                 subscription.getId(),
                 subscription.getStudent().getId(),
-                subscription.getCourse().getId(),
+                subscription.getCourse() != null ? subscription.getCourse().getId() : null,
+                subscription.getPlanType(),
                 subscription.getStatus(),
                 subscription.getStartDate(),
                 subscription.getEndDate(),
